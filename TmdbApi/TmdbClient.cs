@@ -1,25 +1,30 @@
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 using TmdbApi.Exceptions;
 using TmdbApi.JsonSettings;
-using TmdbApi.Models;
-using TmdbApi.Models.Account;
-using TmdbApi.Models.Common;
-using TmdbApi.Models.Enums;
 using TmdbApi.Options;
 
 namespace TmdbApi;
 
 /// <summary>
 /// Default implementation of <see cref="ITmdbClient"/> that sends requests to the TMDB API over HTTP.
+/// Methods are split by section into Client/TmdbClient.{Section}.cs.
 /// </summary>
-public class TmdbClient : ITmdbClient
+public partial class TmdbClient : ITmdbClient
 {
+    /// <summary>
+    /// Serializer options are created once: System.Text.Json caches type metadata per options instance,
+    /// so a new instance per request noticeably slows down deserialization.
+    /// </summary>
+    private static readonly JsonSerializerOptions JsonOptions = JsonSerializeOptions.GetJsonSerializeOptionsSnakeCase();
+
     /// <summary>
     /// The HTTP client used to send requests to the TMDB API.
     /// </summary>
     private readonly HttpClient _httpClient;
+
     private readonly TmdbClientOptions _options;
 
     /// <summary>
@@ -33,45 +38,39 @@ public class TmdbClient : ITmdbClient
         _options = options.Value;
     }
 
-    /// <inheritdoc/>
-    public Task<AccountDetails> GetAccountDetailsAsync(int accountId, CancellationToken cancellationToken = default) =>
-        GetAsync<AccountDetails>($"account/{accountId}", cancellationToken);
-
-    /// <inheritdoc/>
-    public Task<PageResponse<MovieListItem>> GetAccountFavoriteMovies(int accountId, string sessionId,
-        string? language = null, int page = 1, SortByCreate? sortBy = null,
-        CancellationToken cancellationToken = default)
+    private async Task<TResult> GetAsync<TResult>(string url, CancellationToken cancellationToken)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
-        
-        return GetAsync<PageResponse<MovieListItem>>(
-            $"account/{accountId}/favorite/movies{query}", cancellationToken);
+        using var response = await _httpClient.GetAsync(url, cancellationToken);
+
+        if (!response.IsSuccessStatusCode)
+            throw await CreateExceptionAsync(response, cancellationToken);
+
+        return await response.Content.ReadFromJsonAsync<TResult>(JsonOptions, cancellationToken)
+               ?? throw new TmdbException($"TMDB returned an empty body for '{url}'.")
+               {
+                   HttpStatusCode = response.StatusCode
+               };
     }
 
-    private async Task<TResult> GetAsync<TResult>(string query, CancellationToken cancellationToken)
+    private static async Task<TmdbException> CreateExceptionAsync(HttpResponseMessage response,
+        CancellationToken cancellationToken)
     {
-        var result = await _httpClient.GetAsync(query, cancellationToken);
-        var httpContent = result.Content;
-
-        if (!result.IsSuccessStatusCode)
-            throw await ParseAnswer<TmdbException>(httpContent) ?? throw new JsonException();
-
-        return await ParseAnswer<TResult>(httpContent) ?? throw new JsonException();
-    }
-
-    private async Task<TResult?> ParseAnswer<TResult>(HttpContent content)
-    {
-        TResult? result;
+        TmdbError? error = null;
         try
         {
-            result = await content.ReadFromJsonAsync<TResult>(JsonSerializeOptions.GetJsonSerializeOptionsSnakeCase());
+            error = await response.Content.ReadFromJsonAsync<TmdbError>(JsonOptions, cancellationToken);
         }
-        catch (Exception e)
+        catch (Exception e) when (e is JsonException or NotSupportedException)
         {
-            Console.WriteLine(e);
-            throw;
+            // The body is not JSON (empty, an HTML page from a proxy, etc.) — only the HTTP status is available.
         }
-        
-        return result;   
+
+        return new TmdbException(error?.StatusMessage
+                                 ?? $"TMDB responded with {(int)response.StatusCode} {response.ReasonPhrase}.")
+        {
+            Success = false,
+            StatusCode = error?.StatusCode ?? 0,
+            HttpStatusCode = response.StatusCode
+        };
     }
 }

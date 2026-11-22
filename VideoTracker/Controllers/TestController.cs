@@ -1,5 +1,7 @@
 ﻿using Microsoft.AspNetCore.Mvc;
 using TmdbApi;
+using TmdbApi.Models;
+using TmdbApi.Models.Common;
 
 namespace VideoTracker.Controllers;
 
@@ -13,5 +15,10 @@ public class TestController : ControllerBase
     {
         _tmdbClient = tmdbClient;
     }
-    
+
+    [HttpGet]
+    public async Task<PageResponse<MediaListItem>> Get(string query)
+    {
+        return await _tmdbClient.GetSearchMulti(query);
+    }
 }

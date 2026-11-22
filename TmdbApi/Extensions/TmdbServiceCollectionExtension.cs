@@ -10,28 +10,25 @@ namespace TmdbApi.Extensions;
 /// </summary>
 public static class TmdbServiceCollectionExtension
 {
-    /// <param name="serviceCollection"><see cref="IServiceCollection"/></param>
-    extension(IServiceCollection serviceCollection)
+    /// <summary>
+    /// Add HTTP client.
+    /// </summary>
+    /// <param name="configure">Client configuration.</param>
+    /// <param name="services"><see cref="IServiceCollection"/></param>
+    /// <returns><see cref="IHttpClientBuilder"/></returns>
+    public static IHttpClientBuilder AddTmdbClient(this IServiceCollection services,
+        Action<TmdbClientOptions> configure)
     {
-        /// <summary>
-        /// Add HTTP client.
-        /// </summary>
-        /// <param name="configure">Client configuration.</param>
-        /// <returns><see cref="IServiceCollection"/></returns>
-        public IServiceCollection AddTmdbClient(Action<TmdbClientOptions> configure)
+        services.AddOptions<TmdbClientOptions>()
+            .Configure(configure)
+            .Validate(o => !string.IsNullOrWhiteSpace(o.AccessToken), "Tmdb: AccessToken is not set.")
+            .ValidateOnStart();
+
+        return services.AddHttpClient<ITmdbClient, TmdbClient>((sp, http) =>
         {
-            serviceCollection.AddOptions<TmdbClientOptions>()
-                .Configure(configure)
-                .Validate(o => !string.IsNullOrWhiteSpace(o.AccessToken), "Tmdb: AccessToken not found")
-                .ValidateOnStart();
-            
-            serviceCollection.AddHttpClient<ITmdbClient, TmdbClient>((sp, http) =>
-            {
-                var o = sp.GetRequiredService<IOptions<TmdbClientOptions>>().Value;
-                http.BaseAddress = new Uri(o.BaseUrl);
-                http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", o.AccessToken);
-            });
-            return serviceCollection;
-        } 
+            var o = sp.GetRequiredService<IOptions<TmdbClientOptions>>().Value;
+            http.BaseAddress = new Uri(o.BaseUrl);
+            http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", o.AccessToken);
+        });
     }
 }

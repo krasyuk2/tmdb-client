@@ -11,6 +11,6 @@ public class CompanyDetails
     public string? LogoPath { get; set; }
     public string? Name { get; set; }
     public string? OriginCountry { get; set; }
-    // В примере TMDB null, структура не описана
+    // null in the TMDB example; the structure is not documented
     public JsonElement? ParentCompany { get; set; }
 }

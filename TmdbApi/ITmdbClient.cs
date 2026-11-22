@@ -1,11 +1,9 @@
-using TmdbApi.Models.Search;
-
 namespace TmdbApi;
 
 /// <summary>
 /// Defines a client for working with The Movie Database (TMDB) API.
+/// Methods are split by section into Client/ITmdbClient.{Section}.cs.
 /// </summary>
-public interface ITmdbClient
+public partial interface ITmdbClient
 {
-    
 }

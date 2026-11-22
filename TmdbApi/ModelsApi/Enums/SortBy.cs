@@ -1,7 +1,10 @@
-﻿namespace TmdbApi.Models.Enums;
+namespace TmdbApi.Models.Enums;
 
+/// <summary>
+/// sort_by for account and guest session lists (favorites, rated, watchlist).
+/// </summary>
 public enum SortByCreate
 {
-    CreatedAtAsc,
-    CreatedArDesc
+    [Query("created_at.asc")] CreatedAtAsc,
+    [Query("created_at.desc")] CreatedAtDesc
 }
